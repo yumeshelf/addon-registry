@@ -6,7 +6,9 @@
       "id": "background-chromium",
       "name": "Background Runner (Chromium / NW.js)",
       "version": "1.0.0",
-      "author": "YumeShelf",
+      "author": "loerei",
+      "authorUrl": "https://github.com/loerei",
+      "repositoryUrl": "https://github.com/yumeshelf/addon-background-chromium",
       "description": "Prevents Chromium and NW.js games (RPG Maker MV/MZ, HTML) from throttling timers or pausing when unfocused.",
       "category": "utility",
       "engineCompatibility": [
@@ -26,7 +28,9 @@
       "id": "background-win32",
       "name": "Background Runner (Win32 Hook)",
       "version": "1.0.0",
-      "author": "YumeShelf",
+      "author": "loerei",
+      "authorUrl": "https://github.com/loerei",
+      "repositoryUrl": "https://github.com/yumeshelf/addon-background-win32",
       "description": "Keeps unfocused Windows games (Unity, Wolf RPG, Ren'Py, DirectX, classic RPG Maker) running using a dual-arch Win32 hook.",
       "category": "utility",
       "engineCompatibility": [
