@@ -1,6 +1,6 @@
 // Annotated manifestVersion 1 template for YumeShelf add-ons.
-// Copy this into your add-on repository as `manifest.json` (and into `registry.json`
-// under `addons[]`), removing all `//` comments so the file is valid JSON.
+// Copy this into `addons/<id>.json` (and bundle as `manifest.json` inside release zips),
+// removing all `//` comments so the file is valid JSON.
 {
   // Required. Schema version supported by YumeShelf (currently 1).
   "manifestVersion": 1,

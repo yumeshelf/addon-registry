@@ -4,11 +4,13 @@ Central index of add-ons for [YumeShelf](https://github.com/yumeshelf/YumeShelf)
 
 ## How YumeShelf Uses This Repository
 
-YumeShelf reads [`registry.json`](./registry.json) from `main` to populate the in-app Marketplace.
+YumeShelf reads the compiled [`registry.json`](./registry.json) from `main` to populate the in-app Marketplace. Do not edit `registry.json` by hand; GitHub Actions automatically rebuilds it from `addons/*.json` on merge to `main`.
 
-## Submitting an Add-on
+## Submitting or Updating an Add-on
 
-Start from [`manifest.example.jsonc`](./manifest.example.jsonc), which documents every `manifestVersion: 1` field inline. Strip all `//` comments before saving as `manifest.json` in your add-on repository and adding the entry to `addons[]` in [`registry.json`](./registry.json).
+1. Start from [`manifest.example.jsonc`](./manifest.example.jsonc), which documents every `manifestVersion: 1` field inline. Strip all `//` comments so the file is valid JSON.
+2. Add or update `addons/<id>.json` (filename must match the manifest `id`).
+3. Open a pull request against `main` without modifying `registry.json`. CI runs `node scripts/build-registry.mjs --check` to validate the manifest.
 
 Supported strategies:
 - `launch-args`: passes extra CLI arguments (`launchArgs`) or environment variables (`launchEnv`) when launching a game; no downloadable zip required.
@@ -17,10 +19,10 @@ Supported strategies:
 - `composite`: combines `launch-args` with `shim` and/or `companion`.
 - `task`: runs on-demand actions (`actions[]`) with structured inputs and progress reporting.
 
-Before opening a pull request to update `registry.json`:
-- Use `https:` URLs for `downloadUrl`, `authorUrl`, `repositoryUrl`, `readmeUrl`, and `changelogUrl`.
-- Match each downloadable archive's exact 64-character hex `sha256` checksum.
-- Keep `id` in lowercase kebab-case (`2-64` chars) and `version` in SemVer 2.0.0 format.
+Validation rules checked on every PR:
+- Filename matches `addons/<id>.json`, with lowercase kebab-case `id` (`2-64` chars) and SemVer 2.0.0 `version`.
+- `downloadUrl`, `authorUrl`, `repositoryUrl`, `readmeUrl`, and `changelogUrl` use `https:`.
+- Every downloadable variant includes its exact 64-character hex `sha256` checksum.
 
 ## Requesting an Add-on
 

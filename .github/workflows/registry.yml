@@ -1,0 +1,66 @@
+name: Validate and Build Registry
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'addons/**'
+      - 'scripts/build-registry.mjs'
+
+concurrency:
+  group: addon-registry-build
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Reject direct edits to generated registry.json
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qx "registry.json"; then
+            echo "Do not edit registry.json directly. Edit addons/<id>.json instead; CI rebuilds registry.json on merge."
+            exit 1
+          fi
+
+      - name: Validate add-on manifests
+        run: node scripts/build-registry.mjs --check
+
+  build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate and compile registry.json
+        run: |
+          node scripts/build-registry.mjs --check
+          node scripts/build-registry.mjs
+
+      - name: Commit updated registry.json
+        run: |
+          if git diff --quiet registry.json; then
+            echo "registry.json is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add registry.json
+          git commit -m "chore(registry): rebuild registry.json [skip ci]"
+          git push origin main
