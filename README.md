@@ -1,15 +1,11 @@
 # YumeShelf Add-on Registry
 
-Official add-on marketplace index for [YumeShelf](https://github.com/yumeshelf/YumeShelf).
+Central index of add-ons for [YumeShelf](https://github.com/yumeshelf/YumeShelf).
 
-## Registry Index
+## How YumeShelf Uses This Repository
 
-YumeShelf fetches [`registry.json`](./registry.json) from `main` via:
-
-```
-https://raw.githubusercontent.com/yumeshelf/addon-registry/main/registry.json
-```
+YumeShelf reads [`registry.json`](./registry.json) from `main` to populate the in-app Marketplace.
 
 ## Requesting an Add-on
 
-Use **Manage Add-ons -> Request Add-on** inside YumeShelf, or [open an Add-on Request issue](https://github.com/yumeshelf/addon-registry/issues/new?labels=addon-request).
+Use **Manage Add-ons -> Request Add-on** inside YumeShelf, or [open an issue](https://github.com/yumeshelf/addon-registry/issues/new?labels=addon-request) with the tool name, link, target engine, and a short description.
