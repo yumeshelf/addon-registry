@@ -76,9 +76,9 @@ sha256sum example-addon-v1.0.0-linux-x64.zip
 
 ## Testing Locally Before Publishing
 
-You can install and test an unpublished build directly inside YumeShelf:
+You can install and test an unpublished build directly inside YumeShelf without hosting a zip or computing a checksum first:
 
-1. Create a `.zip` containing a valid `manifest.json` at the root and your payload files.
+1. Create a `.zip` containing a `manifest.json` at the root and your payload files. You can omit `downloadUrl` and `sha256` during local import (they are only required when submitting `addons/<id>.json` to this registry).
 2. Open **Manage Add-ons -> Marketplace -> Import Local Archive** in YumeShelf and select the `.zip`.
 3. Enable the add-on on a test game and verify launch, settings, cleanup, or task execution.
 
