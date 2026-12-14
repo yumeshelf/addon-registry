@@ -8,6 +8,8 @@ YumeShelf reads the compiled [`registry.json`](./registry.json) from `main` to p
 
 ## Submitting or Updating an Add-on
 
+For a full walkthrough of add-on strategies, runtime contracts, local testing, and packaging, see [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md).
+
 1. Start from [`manifest.example.jsonc`](./manifest.example.jsonc), which documents every `manifestVersion: 1` field inline. Strip all `//` comments so the file is valid JSON.
 2. Add or update `addons/<id>.json` (filename must match the manifest `id`).
 3. Open a pull request against `main` without modifying `registry.json`. CI runs `node scripts/build-registry.mjs --check` to validate the manifest.
