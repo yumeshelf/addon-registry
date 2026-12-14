@@ -1,0 +1,33 @@
+name: Add-on Request
+description: Request a new YumeShelf add-on for a game tool or mod
+title: "Add-on Request for "
+labels: ["addon-request"]
+body:
+  - type: input
+    id: tool_name
+    attributes:
+      label: Tool Name
+      placeholder: e.g. XUnity.AutoTranslator
+    validations:
+      required: true
+  - type: input
+    id: tool_link
+    attributes:
+      label: Link
+      placeholder: https://github.com/...
+    validations:
+      required: true
+  - type: input
+    id: target_engine
+    attributes:
+      label: Target Game Engine
+      placeholder: e.g. Unity, RPG Maker MV/MZ, Ren'Py
+    validations:
+      required: false
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      placeholder: Describe what this tool does and how it integrates with games.
+    validations:
+      required: true
