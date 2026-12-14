@@ -1,0 +1,97 @@
+// Annotated manifestVersion 1 template for YumeShelf add-ons.
+// Copy this into your add-on repository as `manifest.json` (and into `registry.json`
+// under `addons[]`), removing all `//` comments so the file is valid JSON.
+{
+  // Required. Schema version supported by YumeShelf (currently 1).
+  "manifestVersion": 1,
+
+  // Required. Unique lowercase kebab-case identifier (2-64 chars, /^[a-z0-9][a-z0-9-]{1,63}$/).
+  "id": "example-addon",
+
+  // Required. Display name shown in the Marketplace and Add-on detail view.
+  "name": "Example Add-on",
+
+  // Required. SemVer 2.0.0 version (e.g. "1.0.0" or "1.2.0-beta.1").
+  "version": "1.0.0",
+
+  // Required. Author or maintainer name shown as "by <author>".
+  "author": "your-handle",
+
+  // Optional. HTTPS profile URL (e.g. GitHub profile). Turns "by <author>" into a link.
+  "authorUrl": "https://github.com/your-handle",
+
+  // Optional. HTTPS repository or homepage URL. Turns the add-on title into a link.
+  "repositoryUrl": "https://github.com/your-handle/example-addon",
+
+  // Required. Short one-line summary shown in the Marketplace list.
+  "description": "Short summary of what this add-on does.",
+
+  // Required. One of: "translation" | "utility" | "performance" | "visual" | "audio" | "other".
+  "category": "utility",
+
+  // Required. Non-empty list of compatible game engines.
+  // Allowed tags: "Unity", "RPGM", "Ren'Py", "Wolf RPG", "Unreal Engine", "Godot",
+  // "Flash", "HTML", "Java", "QSP", "RAGS", "ADRIFT", "Tads", "Others".
+  // Use an object `{ "tag": "RPGM", "variants": ["mv", "mz"] }` to narrow by engine variant.
+  "engineCompatibility": [
+    "Unity",
+    { "tag": "RPGM", "variants": ["mv", "mz"] }
+  ],
+
+  // Optional. Minimum YumeShelf SemVer version required to install or update this add-on.
+  "minAppVersion": "2.11.0",
+
+  // Optional. HTTPS raw Markdown URL rendered in the Details tab.
+  "readmeUrl": "https://raw.githubusercontent.com/your-handle/example-addon/main/README.md",
+
+  // Optional. HTTPS raw Markdown URL rendered in the Changelog tab.
+  "changelogUrl": "https://raw.githubusercontent.com/your-handle/example-addon/main/CHANGELOG.md",
+
+  // Required. Execution strategy:
+  // - "launch-args": appends `launchArgs` / `launchEnv` to game launch (no variants required).
+  // - "shim": mirrors `variants[].shimFiles` into the game folder before launch and reverts on exit.
+  // - "companion": runs `variants[].entryPoint` alongside the game process.
+  // - "composite": combines `launchArgs`/`launchEnv` with `shimFiles` and/or `entryPoint`.
+  // - "task": on-demand background jobs declared via `actions[]` with `variants[].entryPoint`.
+  "strategy": "companion",
+
+  // Required for "shim", "companion", "composite", and "task" (optional for "launch-args").
+  // Each variant must use an `https:` zip `downloadUrl` and matching 64-char hex `sha256`.
+  // Omit `os` / `arch` to match all platforms; use relative paths without ".." for `entryPoint` and `shimFiles`.
+  "variants": [
+    {
+      "id": "win32-x64",
+      "os": ["win32"],
+      "arch": ["x64"],
+      "downloadUrl": "https://github.com/your-handle/example-addon/releases/download/v1.0.0/example-addon-v1.0.0-win32-x64.zip",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "entryPoint": "example-helper.exe",
+      "companionArgs": ["--quiet"]
+    }
+  ],
+
+  // Optional. Per-game settings rendered in the add-on Settings tab.
+  // Supported types: "string" | "number" | "boolean" | "select" (requires `options`).
+  "configSchema": [
+    {
+      "key": "mode",
+      "type": "select",
+      "label": "Mode",
+      "description": "Select how the add-on runs.",
+      "options": ["standard", "aggressive"],
+      "default": "standard"
+    }
+  ],
+
+  // Optional. Secret inputs stored in the OS keychain and injected via environment variables (max 16).
+  // If `envVar` is omitted, defaults to `YUMESHELF_CREDENTIAL_<KEY>`.
+  // System and loader variables (PATH, LD_*, DYLD_*, NODE_OPTIONS, etc.) are blocked.
+  "credentialsSchema": [
+    {
+      "key": "api_key",
+      "label": "API Key",
+      "description": "Optional API key used by the add-on.",
+      "required": false
+    }
+  ]
+}
