@@ -23,7 +23,7 @@ Supported strategies:
 
 Validation rules checked on every PR:
 - Filename matches `addons/<id>.json`, with lowercase kebab-case `id` (`2-64` chars) and SemVer 2.0.0 `version`.
-- `downloadUrl`, `authorUrl`, `repositoryUrl`, `readmeUrl`, and `changelogUrl` use `https:`.
+- `downloadUrl`, `authorUrl`, `repositoryUrl`, `readmeUrl`, `changelogUrl`, and `licenseUrl` use `https:`.
 - Every downloadable variant includes its exact 64-character hex `sha256` checksum.
 
 ## Requesting an Add-on

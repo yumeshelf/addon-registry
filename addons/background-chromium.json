@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "background-chromium",
   "name": "Background Runner (Chromium / NW.js)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "loerei",
   "authorUrl": "https://github.com/loerei",
   "repositoryUrl": "https://github.com/yumeshelf/addon-background-chromium",
@@ -18,5 +18,6 @@
     "--disable-renderer-backgrounding",
     "--disable-backgrounding-occluded-windows"
   ],
-  "readmeUrl": "https://raw.githubusercontent.com/yumeshelf/addon-background-chromium/main/README.md"
+  "readmeUrl": "https://raw.githubusercontent.com/yumeshelf/addon-background-chromium/main/README.md",
+  "licenseUrl": "https://raw.githubusercontent.com/yumeshelf/addon-background-chromium/main/LICENSE"
 }

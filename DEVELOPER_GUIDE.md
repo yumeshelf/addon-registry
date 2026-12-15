@@ -86,7 +86,7 @@ You can install and test an unpublished build directly inside YumeShelf without 
 
 1. Upload the `.zip` archive to an HTTPS release URL (for example, a GitHub Release on your repository).
 2. Fork this repository and copy [`manifest.example.jsonc`](./manifest.example.jsonc) to `addons/<id>.json`, removing all `//` comments.
-3. Fill in `downloadUrl`, `sha256`, `authorUrl`, `repositoryUrl`, `readmeUrl`, and `changelogUrl` (all `https:`).
+3. Fill in `downloadUrl`, `sha256`, `authorUrl`, `repositoryUrl`, `readmeUrl`, `changelogUrl`, and `licenseUrl` (all `https:`).
 4. Validate locally without touching `registry.json`:
    ```bash
    node scripts/build-registry.mjs --check

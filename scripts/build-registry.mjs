@@ -170,7 +170,7 @@ function validateManifest(manifest, fileName, errors) {
     }
   }
 
-  for (const urlField of ['authorUrl', 'repositoryUrl', 'readmeUrl', 'changelogUrl']) {
+  for (const urlField of ['authorUrl', 'repositoryUrl', 'readmeUrl', 'changelogUrl', 'licenseUrl']) {
     if (manifest[urlField] !== undefined) {
       validateHttpsUrl(manifest[urlField], urlField, fileLabel, errors);
     }
