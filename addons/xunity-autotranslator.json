@@ -1,7 +1,7 @@
 {
   "manifestVersion": 1,
   "id": "xunity-autotranslator",
-  "name": "XUnity.AutoTranslator",
+  "name": "XUnity.AutoTranslator Wrapper",
   "version": "1.0.0",
   "author": "loerei",
   "authorUrl": "https://github.com/loerei",
