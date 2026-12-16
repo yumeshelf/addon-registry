@@ -91,7 +91,53 @@ You can install and test an unpublished build directly inside YumeShelf without 
    ```bash
    node scripts/build-registry.mjs --check
    ```
-5. Open a pull request against `main`. CI validates the manifest and rebuilds `registry.json` automatically on merge.
+5. Open a pull request against `main`. CI validates the manifest (`node scripts/build-registry.mjs --check`), verifies live `downloadUrl` SHA-256 hashes for changed `addons/*.json` files (`node scripts/verify-hashes.mjs --files ...`), and rebuilds `registry.json` automatically on merge.
+
+## Automating Release Submissions (`reusable-submit-addon.yml`)
+
+Maintainers can automate version and SHA-256 updates on every tag push by calling the reusable workflow in this repository (`yumeshelf/addon-registry/.github/workflows/reusable-submit-addon.yml@main`).
+
+### Required Token Permissions
+
+Create a **Fine-grained Personal Access Token** (or GitHub App installation token) scoped strictly to the target registry repository (either your fork or `yumeshelf/addon-registry` for official add-ons) with:
+
+- **Contents:** Read and write (to push branch `chore/bump-<addon_id>-<release_tag>`)
+- **Pull requests:** Read and write (to open or update the submission PR)
+
+Store the token as a repository secret named `REGISTRY_PR_TOKEN` in your add-on repository.
+
+### Example Caller Workflow
+
+Add `.github/workflows/publish-registry.yml` to your add-on repository (run it after your release job uploads the `.zip` assets):
+
+```yaml
+name: Submit Release to YumeShelf Add-on Registry
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  submit-to-registry:
+    uses: yumeshelf/addon-registry/.github/workflows/reusable-submit-addon.yml@main
+    with:
+      addon_id: my-addon-id
+      manifest_path: manifest.json
+      release_tag: ${{ github.ref_name }}
+      # Optional overrides:
+      # registry_repo: yumeshelf/addon-registry
+      # base_branch: main
+    secrets:
+      registry_pr_token: ${{ secrets.REGISTRY_PR_TOKEN }}
+```
+
+What the reusable workflow does:
+1. Validates `addon_id` (`/^[a-z0-9][a-z0-9-]{1,63}$/`) and checks out your repository alongside the registry repository.
+2. Updates `version` from `release_tag`, resolves `variants[].downloadUrl` (supporting `{{release_tag}}` / `{{version}}` placeholders or updating the GitHub release tag segment), and computes each variant's `sha256` from local release artifacts or by streaming the HTTPS release asset.
+3. Validates the resulting `addons/<addon_id>.json` with `node scripts/build-registry.mjs --check`.
+4. Opens or updates a pull request on branch `chore/bump-<addon_id>-<release_tag>`.
+
+Official `yumeshelf/*` add-on PRs that touch only `addons/<id>.json` and pass all validation checks are eligible for automatic squash-merge. Third-party community PRs always require human maintainer review via `CODEOWNERS`.
 
 ## Working Examples
 

@@ -1,0 +1,262 @@
+name: Reusable Submit Add-on to Registry
+
+on:
+  workflow_call:
+    inputs:
+      addon_id:
+        description: 'Add-on identifier matching /^[a-z0-9][a-z0-9-]{1,63}$/'
+        required: true
+        type: string
+      manifest_path:
+        description: 'Path to the source manifest JSON file in the caller repository'
+        required: true
+        type: string
+      release_tag:
+        description: 'Git release tag (e.g. v1.2.0) to publish'
+        required: true
+        type: string
+      registry_repo:
+        description: 'Target addon-registry repository (owner/repo)'
+        required: false
+        type: string
+        default: 'yumeshelf/addon-registry'
+      base_branch:
+        description: 'Target base branch in the registry repository'
+        required: false
+        type: string
+        default: 'main'
+    secrets:
+      registry_pr_token:
+        description: 'Fine-grained PAT or GitHub App token with contents:write and pull_requests:write on the registry repo'
+        required: true
+
+jobs:
+  submit-addon:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Validate workflow inputs
+        shell: bash
+        env:
+          ADDON_ID: ${{ inputs.addon_id }}
+          MANIFEST_PATH: ${{ inputs.manifest_path }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          REGISTRY_REPO: ${{ inputs.registry_repo }}
+          BASE_BRANCH: ${{ inputs.base_branch }}
+        run: |
+          set -euo pipefail
+          node - <<'EOF'
+          const addonId = process.env.ADDON_ID ?? '';
+          const manifestPath = process.env.MANIFEST_PATH ?? '';
+          const releaseTag = process.env.RELEASE_TAG ?? '';
+          const registryRepo = process.env.REGISTRY_REPO ?? '';
+          const baseBranch = process.env.BASE_BRANCH ?? '';
+
+          if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(addonId)) {
+            throw new Error(`Invalid addon_id "${addonId}" (expected /^[a-z0-9][a-z0-9-]{1,63}$/)`);
+          }
+          if (!manifestPath || manifestPath.startsWith('/') || manifestPath.includes('\\') || manifestPath.split('/').includes('..')) {
+            throw new Error(`Invalid manifest_path "${manifestPath}" (must be a safe relative path)`);
+          }
+          if (!/^[A-Za-z0-9._+-]{1,128}$/.test(releaseTag) || releaseTag.includes('..')) {
+            throw new Error(`Invalid release_tag "${releaseTag}"`);
+          }
+          if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(registryRepo)) {
+            throw new Error(`Invalid registry_repo "${registryRepo}"`);
+          }
+          if (!/^[A-Za-z0-9._/-]{1,128}$/.test(baseBranch) || baseBranch.includes('..')) {
+            throw new Error(`Invalid base_branch "${baseBranch}"`);
+          }
+          console.log(`Validated inputs for ${addonId} (${releaseTag}) -> ${registryRepo}@${baseBranch}`);
+          EOF
+
+      - name: Checkout caller repository
+        uses: actions/checkout@v4
+        with:
+          path: caller
+
+      - name: Checkout addon-registry repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.registry_repo }}
+          ref: ${{ inputs.base_branch }}
+          token: ${{ secrets.registry_pr_token }}
+          path: registry
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Update manifest version, downloadUrl, and SHA-256 hashes
+        shell: bash
+        env:
+          ADDON_ID: ${{ inputs.addon_id }}
+          MANIFEST_PATH: ${{ inputs.manifest_path }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          CALLER_DIR: ${{ github.workspace }}/caller
+          REGISTRY_DIR: ${{ github.workspace }}/registry
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'EOF'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs';
+          import path from 'node:path';
+
+          const addonId = process.env.ADDON_ID;
+          const manifestPath = process.env.MANIFEST_PATH;
+          const releaseTag = process.env.RELEASE_TAG;
+          const callerDir = path.resolve(process.env.CALLER_DIR);
+          const registryDir = path.resolve(process.env.REGISTRY_DIR);
+
+          if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(addonId)) {
+            throw new Error(`Invalid addon_id "${addonId}"`);
+          }
+
+          const sourcePath = path.resolve(callerDir, manifestPath);
+          if (!sourcePath.startsWith(callerDir + path.sep)) {
+            throw new Error('manifest_path escapes caller workspace');
+          }
+          if (!fs.existsSync(sourcePath)) {
+            throw new Error(`Source manifest not found: ${manifestPath}`);
+          }
+
+          const manifest = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
+          if (manifest.id !== addonId) {
+            throw new Error(`Manifest id "${manifest.id}" does not match addon_id "${addonId}"`);
+          }
+
+          const version = releaseTag.replace(/^v/, '');
+          manifest.version = version;
+
+          const sha256File = (filePath) =>
+            new Promise((resolve, reject) => {
+              const hash = crypto.createHash('sha256');
+              const stream = fs.createReadStream(filePath);
+              stream.on('data', (chunk) => hash.update(chunk));
+              stream.on('error', reject);
+              stream.on('end', () => resolve(hash.digest('hex').toLowerCase()));
+            });
+
+          const sha256Url = async (urlStr) => {
+            const parsed = new URL(urlStr);
+            if (parsed.protocol !== 'https:') {
+              throw new Error(`Variant downloadUrl must use https: (${urlStr})`);
+            }
+            const res = await fetch(urlStr, { redirect: 'follow' });
+            if (!res.ok) {
+              await res.body?.cancel().catch(() => {});
+              throw new Error(`Failed to download ${urlStr}: HTTP ${res.status}`);
+            }
+            const hash = crypto.createHash('sha256');
+            if (res.body) {
+              const reader = res.body.getReader();
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                hash.update(value);
+              }
+            }
+            return hash.digest('hex').toLowerCase();
+          };
+
+          const variants = Array.isArray(manifest.variants) ? manifest.variants : [];
+          const hashCache = new Map();
+
+          for (const variant of variants) {
+            if (typeof variant.downloadUrl !== 'string' || variant.downloadUrl.trim() === '') {
+              throw new Error(`Variant "${variant.id ?? 'unknown'}" is missing downloadUrl`);
+            }
+            let resolvedUrl = variant.downloadUrl
+              .replaceAll('{{release_tag}}', releaseTag)
+              .replaceAll('{{version}}', version);
+            resolvedUrl = resolvedUrl.replace(
+              /(https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\/)[^/]+(\/)/,
+              `$1${releaseTag}$2`
+            );
+            variant.downloadUrl = resolvedUrl;
+
+            let digest = hashCache.get(resolvedUrl);
+            if (!digest) {
+              const assetName = path.basename(new URL(resolvedUrl).pathname);
+              const localCandidates = [
+                path.join(callerDir, 'dist', assetName),
+                path.join(callerDir, 'release', assetName),
+                path.join(callerDir, assetName),
+              ];
+              const localFile = localCandidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile());
+              if (localFile) {
+                console.log(`Hashing local release artifact ${localFile} for ${resolvedUrl}`);
+                digest = await sha256File(localFile);
+              } else {
+                console.log(`Downloading and hashing ${resolvedUrl}`);
+                digest = await sha256Url(resolvedUrl);
+              }
+              hashCache.set(resolvedUrl, digest);
+            }
+            variant.sha256 = digest;
+          }
+
+          const targetPath = path.join(registryDir, 'addons', `${addonId}.json`);
+          fs.writeFileSync(targetPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+          console.log(`Updated ${targetPath} for ${addonId}@${version}`);
+          EOF
+
+      - name: Validate updated manifest against registry schema
+        working-directory: registry
+        run: node scripts/build-registry.mjs --check
+
+      - name: Open or update registry pull request
+        working-directory: registry
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.registry_pr_token }}
+          ADDON_ID: ${{ inputs.addon_id }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          REGISTRY_REPO: ${{ inputs.registry_repo }}
+          BASE_BRANCH: ${{ inputs.base_branch }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$ADDON_ID" =~ ^[a-z0-9][a-z0-9-]{1,63}$ ]]; then
+            echo "Invalid addon_id: $ADDON_ID"
+            exit 1
+          fi
+
+          TARGET_FILE="addons/${ADDON_ID}.json"
+          if git diff --quiet -- "$TARGET_FILE" && [ -z "$(git ls-files --others --exclude-standard -- "$TARGET_FILE")" ]; then
+            echo "No changes to ${TARGET_FILE}; skipping PR creation."
+            exit 0
+          fi
+
+          BRANCH_NAME="chore/bump-${ADDON_ID}-${RELEASE_TAG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH_NAME"
+          git add "$TARGET_FILE"
+          git commit -m "chore(addons): bump ${ADDON_ID} to ${RELEASE_TAG}"
+          git push --force-with-lease origin "HEAD:refs/heads/${BRANCH_NAME}"
+
+          PR_TITLE="chore(addons): bump ${ADDON_ID} to ${RELEASE_TAG}"
+          PR_BODY="Automated registry submission for \`${ADDON_ID}\` release \`${RELEASE_TAG}\` from \`${GITHUB_REPOSITORY}\`."
+
+          EXISTING_PR=$(gh pr list \
+            --repo "$REGISTRY_REPO" \
+            --head "$BRANCH_NAME" \
+            --base "$BASE_BRANCH" \
+            --state open \
+            --json number \
+            --jq '.[0].number // empty')
+
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --repo "$REGISTRY_REPO" --title "$PR_TITLE" --body "$PR_BODY"
+            echo "Updated existing PR #${EXISTING_PR}"
+          else
+            gh pr create \
+              --repo "$REGISTRY_REPO" \
+              --base "$BASE_BRANCH" \
+              --head "$BRANCH_NAME" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"
+          fi
