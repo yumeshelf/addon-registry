@@ -1,0 +1,3 @@
+# Require maintainer review by default (including third-party add-on PRs,
+# workflow edits, and validation scripts).
+* @loerei
