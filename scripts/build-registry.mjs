@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ADDONS_DIR = path.join(ROOT_DIR, 'addons');
@@ -91,7 +91,51 @@ function validateRelativePath(val, field, fileLabel, errors) {
   }
 }
 
-function validateVariant(variant, idx, strategy, fileLabel, errors) {
+function validateExternalExecutable(ext, fileLabel, errors) {
+  if (!ext || typeof ext !== 'object' || Array.isArray(ext)) {
+    errors.push(`${fileLabel}: "externalExecutable" must be an object`);
+    return;
+  }
+  if (!isNonEmptyString(ext.label)) {
+    errors.push(`${fileLabel}: "externalExecutable.label" must be a non-empty string`);
+  }
+  if (ext.description !== undefined && !isNonEmptyString(ext.description)) {
+    errors.push(`${fileLabel}: "externalExecutable.description" must be a non-empty string`);
+  }
+  if (ext.allowedFileNames !== undefined) {
+    if (!Array.isArray(ext.allowedFileNames) || ext.allowedFileNames.length === 0) {
+      errors.push(`${fileLabel}: "externalExecutable.allowedFileNames" must be a non-empty string array`);
+    } else {
+      ext.allowedFileNames.forEach((name, idx) => {
+        const field = `externalExecutable.allowedFileNames[${idx}]`;
+        if (!isNonEmptyString(name)) {
+          errors.push(`${fileLabel}: "${field}" must be a non-empty string`);
+          return;
+        }
+        if (
+          name.includes('\0') ||
+          name.includes('/') ||
+          name.includes('\\') ||
+          name.includes(':') ||
+          name === '.' ||
+          name === '..' ||
+          name.includes('..')
+        ) {
+          errors.push(`${fileLabel}: "${field}" must be a plain filename without separators or traversal`);
+          return;
+        }
+        if (BLOCKED_TASK_SCRIPT_RE.test(name)) {
+          errors.push(`${fileLabel}: "${field}" forbids .bat/.cmd scripts`);
+        }
+      });
+    }
+  }
+  if (ext.required !== undefined && typeof ext.required !== 'boolean') {
+    errors.push(`${fileLabel}: "externalExecutable.required" must be a boolean`);
+  }
+}
+
+function validateVariant(variant, idx, strategy, hasExternalExecutable, fileLabel, errors) {
   const prefix = `variants[${idx}]`;
   if (!variant || typeof variant !== 'object' || Array.isArray(variant)) {
     errors.push(`${fileLabel}: ${prefix} must be an object`);
@@ -131,7 +175,11 @@ function validateVariant(variant, idx, strategy, fileLabel, errors) {
   if (strategy === 'shim' && (!Array.isArray(variant.shimFiles) || variant.shimFiles.length === 0)) {
     errors.push(`${fileLabel}: strategy "shim" requires ${prefix}.shimFiles`);
   }
-  if ((strategy === 'companion' || strategy === 'task') && !isNonEmptyString(variant.entryPoint)) {
+  if (
+    (strategy === 'companion' || strategy === 'task') &&
+    !hasExternalExecutable &&
+    !isNonEmptyString(variant.entryPoint)
+  ) {
     errors.push(`${fileLabel}: strategy "${strategy}" requires ${prefix}.entryPoint`);
   }
   if (strategy === 'task' && typeof variant.entryPoint === 'string' && BLOCKED_TASK_SCRIPT_RE.test(variant.entryPoint)) {
@@ -139,7 +187,7 @@ function validateVariant(variant, idx, strategy, fileLabel, errors) {
   }
 }
 
-function validateManifest(manifest, fileName, errors) {
+export function validateManifest(manifest, fileName, errors) {
   const fileLabel = `addons/${fileName}`;
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
     errors.push(`${fileLabel}: root must be a JSON object`);
@@ -207,17 +255,31 @@ function validateManifest(manifest, fileName, errors) {
     });
   }
 
-  const requiresVariants = ['shim', 'companion', 'composite', 'task'].includes(manifest.strategy);
+  const hasExternalExecutable = manifest.externalExecutable !== undefined;
+  if (hasExternalExecutable) {
+    validateExternalExecutable(manifest.externalExecutable, fileLabel, errors);
+  }
+
+  const allowEmptyOrOmittedVariants =
+    (manifest.strategy === 'companion' || manifest.strategy === 'task') && hasExternalExecutable;
+  const requiresVariants =
+    ['shim', 'companion', 'composite', 'task'].includes(manifest.strategy) && !allowEmptyOrOmittedVariants;
   if (requiresVariants) {
     if (!Array.isArray(manifest.variants) || manifest.variants.length === 0) {
       errors.push(`${fileLabel}: strategy "${manifest.strategy}" requires non-empty "variants" array`);
     }
   }
   if (manifest.variants !== undefined) {
-    if (!Array.isArray(manifest.variants) || manifest.variants.length === 0) {
-      errors.push(`${fileLabel}: "variants" must be a non-empty array`);
+    if (!Array.isArray(manifest.variants)) {
+      errors.push(`${fileLabel}: "variants" must be an array`);
+    } else if (manifest.variants.length === 0) {
+      if (!allowEmptyOrOmittedVariants) {
+        errors.push(`${fileLabel}: "variants" must be a non-empty array`);
+      }
     } else {
-      manifest.variants.forEach((v, i) => validateVariant(v, i, manifest.strategy, fileLabel, errors));
+      manifest.variants.forEach((v, i) =>
+        validateVariant(v, i, manifest.strategy, hasExternalExecutable, fileLabel, errors)
+      );
     }
   }
   if (manifest.strategy === 'task') {
@@ -229,13 +291,18 @@ function validateManifest(manifest, fileName, errors) {
 
 function main() {
   const checkOnly = process.argv.includes('--check');
+  const addonsDirFlagIdx = process.argv.indexOf('--addons-dir');
+  const addonsDir =
+    addonsDirFlagIdx !== -1 && process.argv[addonsDirFlagIdx + 1]
+      ? path.resolve(process.argv[addonsDirFlagIdx + 1])
+      : ADDONS_DIR;
 
-  if (!fs.existsSync(ADDONS_DIR)) {
-    console.error(`Missing addons directory: ${ADDONS_DIR}`);
+  if (!fs.existsSync(addonsDir)) {
+    console.error(`Missing addons directory: ${addonsDir}`);
     process.exit(1);
   }
 
-  const entries = fs.readdirSync(ADDONS_DIR, { withFileTypes: true });
+  const entries = fs.readdirSync(addonsDir, { withFileTypes: true });
   const errors = [];
   const manifests = [];
   const seenIds = new Set();
@@ -245,7 +312,7 @@ function main() {
       errors.push(`addons/${entry.name}: only "<id>.json" manifest files are allowed in addons/`);
       continue;
     }
-    const filePath = path.join(ADDONS_DIR, entry.name);
+    const filePath = path.join(addonsDir, entry.name);
     let parsed;
     try {
       parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -281,4 +348,6 @@ function main() {
   console.log(`Built registry.json with ${manifests.length} add-on(s).`);
 }
 
-main();
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  main();
+}

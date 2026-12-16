@@ -1,0 +1,77 @@
+name: Trusted Auto-Merge for Official Add-ons
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  trusted-automerge:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout trusted base branch scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Evaluate official yumeshelf/* trust gate and enable auto-merge
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          # Fetch PR changed files via read-only GitHub API (never executing PR head code).
+          mapfile -t changed_files < <(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[] | "\(.status)\t\(.filename)"')
+
+          if [ "${#changed_files[@]}" -eq 0 ]; then
+            echo "PR has no changed files; skipping auto-merge."
+            exit 0
+          fi
+
+          manifest_paths=()
+          for entry in "${changed_files[@]}"; do
+            status="${entry%%$'\t'*}"
+            filename="${entry#*$'\t'}"
+
+            if [[ ! "$filename" =~ ^addons/[a-z0-9][a-z0-9-]{1,63}\.json$ ]]; then
+              echo "PR touches non-manifest file (${filename}); skipping auto-merge (human review required)."
+              exit 0
+            fi
+
+            if [ "$status" = "removed" ]; then
+              echo "PR removes manifest (${filename}); skipping auto-merge (human review required)."
+              exit 0
+            fi
+
+            manifest_paths+=("$filename")
+          done
+
+          for manifest_path in "${manifest_paths[@]}"; do
+            manifest_json=$(gh api \
+              -H "Accept: application/vnd.github.raw+json" \
+              "repos/${REPO}/contents/${manifest_path}?ref=${HEAD_SHA}")
+
+            if ! printf '%s' "$manifest_json" | node scripts/trusted-automerge-check.mjs --stdin; then
+              echo "${manifest_path} failed official yumeshelf/* trust check; skipping auto-merge (human review required)."
+              exit 0
+            fi
+          done
+
+          echo "All modified manifests passed official yumeshelf/* trust checks. Enabling auto-merge (waits for required validate checks)."
+          gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --squash

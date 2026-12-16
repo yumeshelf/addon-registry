@@ -55,9 +55,11 @@
   // - "task": on-demand background jobs declared via `actions[]` with `variants[].entryPoint`.
   "strategy": "companion",
 
-  // Required for "shim", "companion", "composite", and "task" (optional for "launch-args").
+  // Required for "shim", "composite", and for "companion" / "task" when `externalExecutable` is absent.
+  // Optional (may be omitted or empty `[]`) for "launch-args", and for "companion" / "task" when `externalExecutable` is declared.
   // Each variant must use an `https:` zip `downloadUrl` and matching 64-char hex `sha256`.
   // Omit `os` / `arch` to match all platforms; use relative paths without ".." for `entryPoint` and `shimFiles`.
+  // `entryPoint` may be omitted on "companion" / "task" variants when `externalExecutable` is declared.
   "variants": [
     {
       "id": "win32-x64",
@@ -69,6 +71,16 @@
       "companionArgs": ["--quiet"]
     }
   ],
+
+  // Optional. Allows users to bind a pre-installed local executable via native file picker
+  // (e.g. heavy tools like LunaTranslator) instead of bundling binaries in a release zip.
+  // When declared on "companion" or "task" add-ons, `variants` (and `variants[].entryPoint`) may be omitted.
+  "externalExecutable": {
+    "label": "External Tool Executable",
+    "description": "Select the locally installed executable to run.",
+    "allowedFileNames": ["ExampleTool.exe"],
+    "required": true
+  },
 
   // Optional. Per-game settings rendered in the add-on Settings tab.
   // Supported types: "string" | "number" | "boolean" | "select" (requires `options`).

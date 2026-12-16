@@ -36,6 +36,16 @@ jobs:
       - name: Validate add-on manifests
         run: node scripts/build-registry.mjs --check
 
+      - name: Verify live downloadUrl SHA-256 hashes for changed manifests
+        shell: bash
+        run: |
+          mapfile -t changed_files < <(git diff --name-only --diff-filter=ACMR "origin/${{ github.base_ref }}...HEAD" -- 'addons/*.json')
+          if [ "${#changed_files[@]}" -eq 0 ]; then
+            echo "No added or modified addons/*.json files to hash-verify."
+            exit 0
+          fi
+          node scripts/verify-hashes.mjs --files "${changed_files[@]}"
+
   build:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
