@@ -1,6 +1,7 @@
 name: Validate and Build Registry
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
   push:
@@ -47,7 +48,7 @@ jobs:
           node scripts/verify-hashes.mjs --files "${changed_files[@]}"
 
   build:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
