@@ -9,6 +9,7 @@ on:
     paths:
       - 'addons/**'
       - 'scripts/build-registry.mjs'
+      - 'scripts/vendor/**'
 
 concurrency:
   group: addon-registry-build
@@ -36,6 +37,9 @@ jobs:
 
       - name: Validate add-on manifests
         run: node scripts/build-registry.mjs --check
+
+      - name: Run registry validator tests
+        run: node --test scripts/verify-hashes.test.mjs
 
       - name: Verify live downloadUrl SHA-256 hashes for changed manifests
         shell: bash
