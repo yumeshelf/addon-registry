@@ -542,7 +542,7 @@ test('manifest-only externalExecutable companion/task manifests pass build-regis
         { encoding: 'utf8' }
       );
       assert.notEqual(failCompanion.status, 0);
-      assert.match(failCompanion.stderr, /requires non-empty "variants" array/);
+      assert.match(failCompanion.stderr, /Strategy "companion" requires at least one variant asset/);
     });
 
     withTempDir((invalidTaskDir) => {
@@ -561,24 +561,39 @@ test('manifest-only externalExecutable companion/task manifests pass build-regis
         { encoding: 'utf8' }
       );
       assert.notEqual(failTask.status, 0);
-      assert.match(failTask.stderr, /requires non-empty "variants" array/);
+      assert.match(failTask.stderr, /Strategy "task" requires at least one variant asset/);
     });
 
-    // 5. validateManifest rejects invalid externalExecutable.allowedFileNames (.bat/.cmd or path traversal)
-    const errors = [];
+    // 5. validateManifest rejects invalid externalExecutable.allowedFileNames (path traversal and .bat/.cmd)
+    const traversalErrors = [];
     validateManifest(
       makeBaseManifest({
-        id: 'bad-ext',
+        id: 'bad-ext-traversal',
         strategy: 'companion',
         externalExecutable: {
           label: 'Bad Tool',
-          allowedFileNames: ['../evil.exe', 'run.bat'],
+          allowedFileNames: ['../evil.exe'],
         },
       }),
-      'bad-ext.json',
-      errors
+      'bad-ext-traversal.json',
+      traversalErrors
     );
-    assert.equal(errors.length, 2);
+    assert.equal(traversalErrors.length, 1);
+
+    const scriptErrors = [];
+    validateManifest(
+      makeBaseManifest({
+        id: 'bad-ext-script',
+        strategy: 'companion',
+        externalExecutable: {
+          label: 'Bad Tool',
+          allowedFileNames: ['run.bat'],
+        },
+      }),
+      'bad-ext-script.json',
+      scriptErrors
+    );
+    assert.equal(scriptErrors.length, 1);
   });
 });
 
@@ -655,4 +670,255 @@ test('reusable-submit-addon.yml binds workflow_call inputs via env: instead of s
       }
     }
   }
+});
+
+const VALID_TEST_SHA256 = 'a'.repeat(64);
+
+function makeStrategyFreeManifest(overrides = {}) {
+  const base = makeBaseManifest();
+  delete base.strategy;
+  return {
+    ...base,
+    ...overrides,
+  };
+}
+
+function assertValidateManifestFails(manifest, fileName, expectedPattern) {
+  const errors = [];
+  validateManifest(manifest, fileName, errors);
+  assert.equal(errors.length, 1, `Expected 1 error for ${fileName}, got: ${JSON.stringify(errors)}`);
+  if (expectedPattern) {
+    assert.match(errors[0], expectedPattern);
+  }
+}
+
+test('validateManifest accepts valid strategy-free capability and shim manifests', () => {
+  const capabilityErrors = [];
+  validateManifest(
+    makeStrategyFreeManifest({
+      id: 'v2-capability-addon',
+      cleanOnExitDefault: false,
+      pinnedActions: ['actions_tab'],
+      configSchema: [
+        {
+          key: 'activeLanguage',
+          type: 'select',
+          label: 'Active Language',
+          defaultValue: 'orig',
+          options: ['orig'],
+        },
+      ],
+      variants: [
+        {
+          downloadUrl: 'https://github.com/yumeshelf/addon-sample/releases/download/v1.0.0/pkg.zip',
+          sha256: VALID_TEST_SHA256,
+          entryPoint: 'index.mjs',
+        },
+      ],
+      actions: [
+        {
+          id: 'translate',
+          label: 'Translate',
+          runtime: 'node',
+          argsTemplate: ['--input', '{{gameDir}}'],
+        },
+      ],
+      itemsSchema: [
+        {
+          id: 'translations',
+          label: 'Translations',
+          kind: 'directory-pattern',
+          root: 'gameDir',
+          patterns: ['www-*'],
+          selectableAs: 'activeLanguage',
+        },
+      ],
+      directorySwap: {
+        itemCategoryId: 'translations',
+        selectionSettingKey: 'activeLanguage',
+        targetCandidates: ['www'],
+        backupSuffix: '.yumeshelf-orig',
+      },
+    }),
+    'v2-capability-addon.json',
+    capabilityErrors
+  );
+  assert.deepEqual(capabilityErrors, []);
+
+  const shimErrors = [];
+  validateManifest(
+    makeStrategyFreeManifest({
+      id: 'v2-shim-addon',
+      cleanOnExitDefault: true,
+      variants: [
+        {
+          downloadUrl: 'https://github.com/yumeshelf/addon-sample/releases/download/v1.0.0/shim.zip',
+          sha256: VALID_TEST_SHA256,
+          shimFiles: ['winhttp.dll'],
+        },
+      ],
+      itemsSchema: [
+        {
+          id: 'config',
+          label: 'Config',
+          kind: 'path',
+          root: 'gameDir',
+          paths: ['AutoTranslator/Config.ini'],
+        },
+        {
+          id: 'shims',
+          label: 'Deployed Shims',
+          kind: 'deployed-shims',
+          root: 'gameDir',
+        },
+      ],
+    }),
+    'v2-shim-addon.json',
+    shimErrors
+  );
+  assert.deepEqual(shimErrors, []);
+});
+
+test('validateManifest enforces @yumeshelf/addons schema parity on previously unvalidated bugs', () => {
+  const validVariant = {
+    downloadUrl: 'https://github.com/yumeshelf/addon-sample/releases/download/v1.0.0/pkg.zip',
+    sha256: VALID_TEST_SHA256,
+    entryPoint: 'index.mjs',
+  };
+
+  // invalid configSchema
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'bad-config',
+      variants: [validVariant],
+      configSchema: [{ key: 'mode', type: 'invalid-type', label: 'Mode' }],
+    }),
+    'bad-config.json'
+  );
+
+  // invalid credentialsSchema blocked env vars
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'bad-cred',
+      variants: [validVariant],
+      credentialsSchema: [{ key: 'apiKey', label: 'API Key', envVar: 'PATH' }],
+    }),
+    'bad-cred.json'
+  );
+
+  // invalid actions[] progressRegex backtracking
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'bad-regex',
+      variants: [validVariant],
+      actions: [
+        {
+          id: 'run',
+          label: 'Run',
+          runtime: 'node',
+          argsTemplate: [],
+          progressFormat: 'regex',
+          progressRegex: '(a+)+$',
+        },
+      ],
+    }),
+    'bad-regex.json'
+  );
+
+  // reserved action.id === 'actions_tab'
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'reserved-action',
+      variants: [validVariant],
+      actions: [{ id: 'actions_tab', label: 'Tab', runtime: 'node', argsTemplate: [] }],
+    }),
+    'reserved-action.json'
+  );
+
+  // invalid / duplicate / dangling pinnedActions
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'dup-pinned',
+      variants: [validVariant],
+      actions: [{ id: 'run', label: 'Run', runtime: 'node', argsTemplate: [] }],
+      pinnedActions: ['run', 'run'],
+    }),
+    'dup-pinned.json'
+  );
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'dangling-pinned',
+      variants: [validVariant],
+      actions: [{ id: 'run', label: 'Run', runtime: 'node', argsTemplate: [] }],
+      pinnedActions: ['nonexistent'],
+    }),
+    'dangling-pinned.json'
+  );
+
+  // cross-kind itemsSchema fields
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'cross-kind-item',
+      variants: [validVariant],
+      itemsSchema: [{ id: 'shims', label: 'Shims', kind: 'deployed-shims', paths: ['foo.dll'] }],
+    }),
+    'cross-kind-item.json'
+  );
+
+  // path overlapping shimFiles
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'overlap-shim',
+      variants: [{ ...validVariant, shimFiles: ['winhttp.dll'] }],
+      itemsSchema: [{ id: 'cfg', label: 'Cfg', kind: 'path', root: 'gameDir', paths: ['winhttp.dll'] }],
+    }),
+    'overlap-shim.json'
+  );
+
+  // bare * patterns
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'bare-glob',
+      variants: [validVariant],
+      itemsSchema: [
+        { id: 'all', label: 'All', kind: 'directory-pattern', root: 'gameDir', directory: 'mods', patterns: ['*'] },
+      ],
+    }),
+    'bare-glob.json'
+  );
+
+  // traversal paths
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'traversal-item',
+      variants: [validVariant],
+      itemsSchema: [{ id: 'esc', label: 'Esc', kind: 'path', root: 'gameDir', paths: ['../secret'] }],
+    }),
+    'traversal-item.json'
+  );
+
+  // dangling directorySwap refs
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'dangling-swap',
+      variants: [validVariant],
+      directorySwap: { sourcePath: 'output/www', targetPath: 'www' },
+    }),
+    'dangling-swap.json'
+  );
+
+  // zero execution capabilities
+  assertValidateManifestFails(
+    makeStrategyFreeManifest({
+      id: 'zero-caps',
+    }),
+    'zero-caps.json'
+  );
+});
+
+test('all existing manifests in addons/ pass build-registry.mjs --check', () => {
+  const result = spawnSync(process.execPath, [BUILD_REGISTRY_SCRIPT, '--check'], {
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
 });
