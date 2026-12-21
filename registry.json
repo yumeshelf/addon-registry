@@ -83,9 +83,9 @@
       "id": "rpgm-pretranslator",
       "name": "RPG Maker MV/MZ Pre-Translator",
       "version": "2.0.0",
-      "author": "YumeShelf",
+      "author": "loerei",
       "repositoryUrl": "https://github.com/yumeshelf/addon-rpgm-pretranslator",
-      "description": "Batch pre-translates RPG Maker MV/MZ game JSON files into non-destructive language packs with escape-code shielding, optional source language selection, and resume-safe caching.",
+      "description": "Batch pre-translates RPG Maker MV/MZ games into separate language packs without modifying original game files. Preserves escape codes and resumes interrupted runs.",
       "category": "translation",
       "minAppVersion": "3.2.0",
       "cleanOnExitDefault": false,
@@ -173,7 +173,7 @@
         {
           "id": "translate",
           "label": "Translate Game",
-          "description": "Batch-translate whitelisted RPG Maker MV/MZ text fields into a non-destructive sidecar language directory without modifying original game files.",
+          "description": "Translate RPG Maker MV/MZ text into a separate language pack without modifying original game files.",
           "mutatesGameFiles": true,
           "cancellable": true,
           "progressFormat": "json-stream",
@@ -267,7 +267,7 @@
       "author": "loerei",
       "authorUrl": "https://github.com/loerei",
       "repositoryUrl": "https://github.com/yumeshelf/addon-xunity-autotranslator",
-      "description": "Automatic in-game text translation for Unity (Mono & IL2CPP, x86 & x64) games powered by BepInEx and XUnity.AutoTranslator.",
+      "description": "Translates Unity (Mono and IL2CPP, x86 and x64) game text at runtime using BepInEx and XUnity.AutoTranslator.",
       "category": "translation",
       "engineCompatibility": [
         "Unity"
