@@ -5,6 +5,8 @@
   "version": "2.0.0",
   "author": "loerei",
   "repositoryUrl": "https://github.com/yumeshelf/addon-rpgm-pretranslator",
+  "readmeUrl": "https://raw.githubusercontent.com/yumeshelf/addon-rpgm-pretranslator/main/README.md",
+  "licenseUrl": "https://raw.githubusercontent.com/yumeshelf/addon-rpgm-pretranslator/main/LICENSE",
   "description": "Batch pre-translates RPG Maker MV/MZ games into separate language packs without modifying original game files. Preserves escape codes and resumes interrupted runs.",
   "category": "translation",
   "minAppVersion": "3.2.0",
