@@ -6,7 +6,7 @@
   "author": "loerei",
   "authorUrl": "https://github.com/loerei",
   "repositoryUrl": "https://github.com/yumeshelf/addon-xunity-autotranslator",
-  "description": "Automatic in-game text translation for Unity (Mono & IL2CPP, x86 & x64) games powered by BepInEx and XUnity.AutoTranslator.",
+  "description": "Translates Unity (Mono and IL2CPP, x86 and x64) game text at runtime using BepInEx and XUnity.AutoTranslator.",
   "category": "translation",
   "engineCompatibility": [
     "Unity"
