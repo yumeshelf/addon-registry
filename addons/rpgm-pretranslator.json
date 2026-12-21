@@ -3,7 +3,7 @@
   "id": "rpgm-pretranslator",
   "name": "RPG Maker MV/MZ Pre-Translator",
   "version": "2.0.0",
-  "author": "YumeShelf",
+  "author": "loerei",
   "repositoryUrl": "https://github.com/yumeshelf/addon-rpgm-pretranslator",
   "description": "Batch pre-translates RPG Maker MV/MZ game JSON files into non-destructive language packs with escape-code shielding, optional source language selection, and resume-safe caching.",
   "category": "translation",
