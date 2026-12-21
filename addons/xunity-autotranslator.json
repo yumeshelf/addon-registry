@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "xunity-autotranslator",
   "name": "XUnity.AutoTranslator Wrapper",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "author": "loerei",
   "authorUrl": "https://github.com/loerei",
   "repositoryUrl": "https://github.com/yumeshelf/addon-xunity-autotranslator",
@@ -11,7 +11,38 @@
   "engineCompatibility": [
     "Unity"
   ],
-  "strategy": "shim",
+  "minAppVersion": "3.2.0",
+  "cleanOnExitDefault": false,
+  "itemsSchema": [
+    {
+      "id": "translations",
+      "label": "Cached Translations",
+      "description": "Auto-generated and manually edited XUnity translation dictionaries.",
+      "kind": "path",
+      "root": "gameDir",
+      "paths": [
+        "BepInEx/Translation"
+      ]
+    },
+    {
+      "id": "logs-and-cache",
+      "label": "Logs & Cache",
+      "description": "BepInEx runtime log output and disk cache.",
+      "kind": "path",
+      "root": "gameDir",
+      "paths": [
+        "BepInEx/LogOutput.log",
+        "BepInEx/cache"
+      ]
+    },
+    {
+      "id": "deployed-shims",
+      "label": "Deployed BepInEx Files",
+      "description": "BepInEx and XUnity.AutoTranslator shim files deployed into the game directory.",
+      "kind": "deployed-shims",
+      "root": "gameDir"
+    }
+  ],
   "configSchema": [
     {
       "key": "endpoint",
@@ -53,8 +84,8 @@
         "x64"
       ],
       "engineVariant": "mono",
-      "downloadUrl": "https://github.com/yumeshelf/addon-xunity-autotranslator/releases/download/v1.0.2/addon-xunity-autotranslator-win32-v1.0.2.zip",
-      "sha256": "f48d8aa7062547b264ac13b25563d194d3e516fc8be98440a76bd5fb2687d71e",
+      "downloadUrl": "https://github.com/yumeshelf/addon-xunity-autotranslator/releases/download/v2.0.0/addon-xunity-autotranslator-win32-v2.0.0.zip",
+      "sha256": "5afc37d28a04adf5fe8b859f112646a1b3d36d6362dce2208f4497c67b0350dc",
       "shimRoot": "mono-x64",
       "shimFiles": [
         ".doorstop_version",
@@ -128,8 +159,8 @@
         "x86"
       ],
       "engineVariant": "mono",
-      "downloadUrl": "https://github.com/yumeshelf/addon-xunity-autotranslator/releases/download/v1.0.2/addon-xunity-autotranslator-win32-v1.0.2.zip",
-      "sha256": "f48d8aa7062547b264ac13b25563d194d3e516fc8be98440a76bd5fb2687d71e",
+      "downloadUrl": "https://github.com/yumeshelf/addon-xunity-autotranslator/releases/download/v2.0.0/addon-xunity-autotranslator-win32-v2.0.0.zip",
+      "sha256": "5afc37d28a04adf5fe8b859f112646a1b3d36d6362dce2208f4497c67b0350dc",
       "shimRoot": "mono-x86",
       "shimFiles": [
         ".doorstop_version",
@@ -203,8 +234,8 @@
         "x64"
       ],
       "engineVariant": "il2cpp",
-      "downloadUrl": "https://github.com/yumeshelf/addon-xunity-autotranslator/releases/download/v1.0.2/addon-xunity-autotranslator-win32-v1.0.2.zip",
-      "sha256": "f48d8aa7062547b264ac13b25563d194d3e516fc8be98440a76bd5fb2687d71e",
+      "downloadUrl": "https://github.com/yumeshelf/addon-xunity-autotranslator/releases/download/v2.0.0/addon-xunity-autotranslator-win32-v2.0.0.zip",
+      "sha256": "5afc37d28a04adf5fe8b859f112646a1b3d36d6362dce2208f4497c67b0350dc",
       "shimRoot": "il2cpp-x64",
       "shimFiles": [
         ".doorstop_version",
@@ -482,8 +513,8 @@
         "x86"
       ],
       "engineVariant": "il2cpp",
-      "downloadUrl": "https://github.com/yumeshelf/addon-xunity-autotranslator/releases/download/v1.0.2/addon-xunity-autotranslator-win32-v1.0.2.zip",
-      "sha256": "f48d8aa7062547b264ac13b25563d194d3e516fc8be98440a76bd5fb2687d71e",
+      "downloadUrl": "https://github.com/yumeshelf/addon-xunity-autotranslator/releases/download/v2.0.0/addon-xunity-autotranslator-win32-v2.0.0.zip",
+      "sha256": "5afc37d28a04adf5fe8b859f112646a1b3d36d6362dce2208f4497c67b0350dc",
       "shimRoot": "il2cpp-x86",
       "shimFiles": [
         ".doorstop_version",
