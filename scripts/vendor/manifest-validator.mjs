@@ -1121,109 +1121,218 @@ function parseLaunchEnv(value) {
   }
   return out;
 }
+function assertValidPrimitive(value, field) {
+  const isValid = typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value);
+  if (!isValid) {
+    throw new AddonError(
+      "MANIFEST_INVALID",
+      `Field "${field}" must be a string, finite number, or boolean`
+    );
+  }
+  if (typeof value === "string" && value.includes("\0")) {
+    throw new AddonError(
+      "MANIFEST_INVALID",
+      `Field "${field}" must not contain null bytes`
+    );
+  }
+  return value;
+}
+function parseVisibleWhen(value, itemField, ownerKey) {
+  const ruleField = `${itemField}.visibleWhen`;
+  const ruleObj = assertPlainObject(value, ruleField);
+  const targetField = assertNonEmptyString(ruleObj.field, `${ruleField}.field`);
+  if (targetField.includes("\0")) {
+    throw new AddonError(
+      "MANIFEST_INVALID",
+      `Field "${ruleField}.field" must not contain null bytes`
+    );
+  }
+  if (FORBIDDEN_KEYS2.has(targetField)) {
+    throw new AddonError(
+      "MANIFEST_INVALID",
+      `Forbidden key "${targetField}" at ${ruleField}.field`
+    );
+  }
+  if (targetField === ownerKey) {
+    throw new AddonError(
+      "MANIFEST_INVALID",
+      `Field "${ruleField}.field" cannot reference itself ("${ownerKey}")`
+    );
+  }
+  const hasEquals = Object.hasOwn(ruleObj, "equals") && ruleObj.equals !== void 0;
+  const hasOneOf = Object.hasOwn(ruleObj, "oneOf") && ruleObj.oneOf !== void 0;
+  if (hasEquals === hasOneOf) {
+    throw new AddonError(
+      "MANIFEST_INVALID",
+      `Field "${ruleField}" must specify exactly one of "equals" or "oneOf"`
+    );
+  }
+  if (hasEquals) {
+    return {
+      field: targetField,
+      equals: assertValidPrimitive(ruleObj.equals, `${ruleField}.equals`)
+    };
+  }
+  if (!Array.isArray(ruleObj.oneOf) || ruleObj.oneOf.length === 0) {
+    throw new AddonError(
+      "MANIFEST_INVALID",
+      `Field "${ruleField}.oneOf" must be a non-empty array of primitives`
+    );
+  }
+  const oneOf = ruleObj.oneOf.map(
+    (entry, idx) => assertValidPrimitive(entry, `${ruleField}.oneOf[${idx}]`)
+  );
+  return {
+    field: targetField,
+    oneOf
+  };
+}
+function parseOptionLabels(value, itemField, parsedOptions) {
+  const labelsField = `${itemField}.optionLabels`;
+  const labelsObj = assertPlainObject(value, labelsField);
+  const out = {};
+  for (const [optKey, optLabel] of Object.entries(labelsObj)) {
+    if (FORBIDDEN_KEYS2.has(optKey)) {
+      throw new AddonError(
+        "MANIFEST_INVALID",
+        `Forbidden key "${optKey}" at ${labelsField}`
+      );
+    }
+    const labelStr = assertNonEmptyString(optLabel, `${labelsField}.${optKey}`);
+    if (labelStr.includes("\0")) {
+      throw new AddonError(
+        "MANIFEST_INVALID",
+        `Field "${labelsField}.${optKey}" must not contain null bytes`
+      );
+    }
+    if (parsedOptions !== void 0 && !parsedOptions.includes(optKey)) {
+      throw new AddonError(
+        "MANIFEST_INVALID",
+        `Field "${labelsField}.${optKey}" does not match any declared option`
+      );
+    }
+    out[optKey] = labelStr;
+  }
+  return out;
+}
+function validateVisibilityGraph(fields, schemaField) {
+  const byKey = /* @__PURE__ */ new Map();
+  for (const f of fields) {
+    byKey.set(f.key, f);
+  }
+  for (const f of fields) {
+    if (f.visibleWhen && !byKey.has(f.visibleWhen.field)) {
+      throw new AddonError(
+        "MANIFEST_INVALID",
+        `Field "${schemaField}[${f.key}].visibleWhen.field" references unknown key "${f.visibleWhen.field}"`
+      );
+    }
+  }
+  const visited = /* @__PURE__ */ new Set();
+  const visiting = /* @__PURE__ */ new Set();
+  const visit = (key) => {
+    if (visited.has(key)) {
+      return;
+    }
+    if (visiting.has(key)) {
+      throw new AddonError(
+        "MANIFEST_INVALID",
+        `Cyclic visibleWhen dependency involving field "${key}" in ${schemaField}`
+      );
+    }
+    const field = byKey.get(key);
+    if (!field?.visibleWhen) {
+      visited.add(key);
+      return;
+    }
+    visiting.add(key);
+    visit(field.visibleWhen.field);
+    visiting.delete(key);
+    visited.add(key);
+  };
+  for (const f of fields) {
+    visit(f.key);
+  }
+}
+function parseFieldSchemaBase(item, itemField, seenKeys, options) {
+  const obj = assertPlainObject(item, itemField);
+  const key = assertNonEmptyString(obj.key, `${itemField}.key`);
+  if (FORBIDDEN_KEYS2.has(key)) {
+    throw new AddonError("MANIFEST_INVALID", `Forbidden key "${key}" at ${itemField}.key`);
+  }
+  if (seenKeys.has(key)) {
+    throw new AddonError(
+      "MANIFEST_INVALID",
+      `Duplicate ${options.duplicateKind} key "${key}" at ${itemField}.key`
+    );
+  }
+  seenKeys.add(key);
+  const label = assertNonEmptyString(obj.label, `${itemField}.label`);
+  if (obj.type !== "string" && obj.type !== "number" && obj.type !== "boolean" && obj.type !== "select") {
+    throw new AddonError("MANIFEST_INVALID", `Invalid type at ${itemField}.type`);
+  }
+  let parsedOptions;
+  if (obj.options !== void 0) {
+    parsedOptions = parseStringArray(obj.options, `${itemField}.options`);
+  }
+  if (obj.type === "select" && !options.allowDynamicSelect && (!parsedOptions || parsedOptions.length === 0)) {
+    throw new AddonError(
+      "MANIFEST_INVALID",
+      `Field "${itemField}.options" must be a non-empty array for select ${options.selectMissingOptionsSuffix}`
+    );
+  }
+  if (obj.default !== void 0) {
+    assertValidPrimitive(obj.default, `${itemField}.default`);
+  }
+  if (obj.required !== void 0 && typeof obj.required !== "boolean") {
+    throw new AddonError("MANIFEST_INVALID", `Field "${itemField}.required" must be a boolean`);
+  }
+  const visibleWhen = obj.visibleWhen !== void 0 ? parseVisibleWhen(obj.visibleWhen, itemField, key) : void 0;
+  const optionLabels = obj.optionLabels !== void 0 ? parseOptionLabels(obj.optionLabels, itemField, parsedOptions) : void 0;
+  return {
+    key,
+    type: obj.type,
+    label,
+    ...obj.description !== void 0 ? { description: assertNonEmptyString(obj.description, `${itemField}.description`) } : {},
+    ...obj.default !== void 0 ? { default: obj.default } : {},
+    ...obj.required !== void 0 ? { required: obj.required } : {},
+    ...parsedOptions !== void 0 ? { options: parsedOptions } : {},
+    ...visibleWhen !== void 0 ? { visibleWhen } : {},
+    ...optionLabels !== void 0 ? { optionLabels } : {}
+  };
+}
 function parseConfigSchema(value, selectableAsKeys) {
   if (!Array.isArray(value)) {
     throw new AddonError("MANIFEST_INVALID", 'Field "configSchema" must be an array');
   }
   const seenKeys = /* @__PURE__ */ new Set();
-  return value.map((item, idx) => {
+  const fields = value.map((item, idx) => {
     const itemField = `configSchema[${idx}]`;
-    const obj = assertPlainObject(item, itemField);
-    const key = assertNonEmptyString(obj.key, `${itemField}.key`);
-    if (FORBIDDEN_KEYS2.has(key)) {
-      throw new AddonError("MANIFEST_INVALID", `Forbidden key "${key}" at ${itemField}.key`);
-    }
-    if (seenKeys.has(key)) {
-      throw new AddonError("MANIFEST_INVALID", `Duplicate config key "${key}" at ${itemField}.key`);
-    }
-    seenKeys.add(key);
-    const label = assertNonEmptyString(obj.label, `${itemField}.label`);
-    if (obj.type !== "string" && obj.type !== "number" && obj.type !== "boolean" && obj.type !== "select") {
-      throw new AddonError("MANIFEST_INVALID", `Invalid type at ${itemField}.type`);
-    }
-    let options;
-    if (obj.options !== void 0) {
-      options = parseStringArray(obj.options, `${itemField}.options`);
-    }
-    const isDynamicallyBound = selectableAsKeys?.has(key) === true;
-    if (obj.type === "select" && !isDynamicallyBound && (!options || options.length === 0)) {
-      throw new AddonError(
-        "MANIFEST_INVALID",
-        `Field "${itemField}.options" must be a non-empty array for select config fields`
-      );
-    }
-    if (obj.default !== void 0) {
-      const isValidDefault = typeof obj.default === "string" || typeof obj.default === "boolean" || typeof obj.default === "number" && Number.isFinite(obj.default);
-      if (!isValidDefault) {
-        throw new AddonError(
-          "MANIFEST_INVALID",
-          `Field "${itemField}.default" must be a string, finite number, or boolean`
-        );
-      }
-      if (typeof obj.default === "string" && obj.default.includes("\0")) {
-        throw new AddonError(
-          "MANIFEST_INVALID",
-          `Field "${itemField}.default" must not contain null bytes`
-        );
-      }
-    }
-    if (obj.required !== void 0 && typeof obj.required !== "boolean") {
-      throw new AddonError("MANIFEST_INVALID", `Field "${itemField}.required" must be a boolean`);
-    }
-    return {
-      key,
-      type: obj.type,
-      label,
-      ...obj.description !== void 0 ? { description: assertNonEmptyString(obj.description, `${itemField}.description`) } : {},
-      ...obj.default !== void 0 ? { default: obj.default } : {},
-      ...obj.required !== void 0 ? { required: obj.required } : {},
-      ...options !== void 0 ? { options } : {}
-    };
+    const keyCandidate = typeof item === "object" && item !== null && !Array.isArray(item) ? item.key : void 0;
+    const isDynamicallyBound = typeof keyCandidate === "string" && selectableAsKeys?.has(keyCandidate) === true;
+    return parseFieldSchemaBase(item, itemField, seenKeys, {
+      duplicateKind: "config",
+      selectMissingOptionsSuffix: "config fields",
+      allowDynamicSelect: isDynamicallyBound
+    });
   });
+  validateVisibilityGraph(fields, "configSchema");
+  return fields;
 }
 function parseActionInputSchema(value, field) {
   if (!Array.isArray(value)) {
     throw new AddonError("MANIFEST_INVALID", `Field "${field}" must be an array`);
   }
   const seenKeys = /* @__PURE__ */ new Set();
-  return value.map((item, idx) => {
-    const itemField = `${field}[${idx}]`;
-    const obj = assertPlainObject(item, itemField);
-    const key = assertNonEmptyString(obj.key, `${itemField}.key`);
-    if (FORBIDDEN_KEYS2.has(key)) {
-      throw new AddonError("MANIFEST_INVALID", `Forbidden key "${key}" at ${itemField}.key`);
-    }
-    if (seenKeys.has(key)) {
-      throw new AddonError("MANIFEST_INVALID", `Duplicate input key "${key}" at ${itemField}.key`);
-    }
-    seenKeys.add(key);
-    const label = assertNonEmptyString(obj.label, `${itemField}.label`);
-    if (obj.type !== "string" && obj.type !== "number" && obj.type !== "boolean" && obj.type !== "select") {
-      throw new AddonError("MANIFEST_INVALID", `Invalid type at ${itemField}.type`);
-    }
-    let options;
-    if (obj.options !== void 0) {
-      options = parseStringArray(obj.options, `${itemField}.options`);
-    }
-    if (obj.type === "select" && (!options || options.length === 0)) {
-      throw new AddonError("MANIFEST_INVALID", `Field "${itemField}.options" must be a non-empty array for select inputs`);
-    }
-    if (obj.default !== void 0 && typeof obj.default !== "string" && typeof obj.default !== "number" && typeof obj.default !== "boolean") {
-      throw new AddonError("MANIFEST_INVALID", `Field "${itemField}.default" must be a string, number, or boolean`);
-    }
-    if (obj.required !== void 0 && typeof obj.required !== "boolean") {
-      throw new AddonError("MANIFEST_INVALID", `Field "${itemField}.required" must be a boolean`);
-    }
-    return {
-      key,
-      type: obj.type,
-      label,
-      ...obj.description !== void 0 ? { description: assertNonEmptyString(obj.description, `${itemField}.description`) } : {},
-      ...obj.default !== void 0 ? { default: obj.default } : {},
-      ...obj.required !== void 0 ? { required: obj.required } : {},
-      ...options !== void 0 ? { options } : {}
-    };
-  });
+  const fields = value.map(
+    (item, idx) => parseFieldSchemaBase(item, `${field}[${idx}]`, seenKeys, {
+      duplicateKind: "input",
+      selectMissingOptionsSuffix: "inputs",
+      allowDynamicSelect: false
+    })
+  );
+  validateVisibilityGraph(fields, field);
+  return fields;
 }
 function readRepeatingQuantifierLength(pattern, start) {
   const ch = pattern[start];
