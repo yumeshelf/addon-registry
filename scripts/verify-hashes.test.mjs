@@ -914,6 +914,157 @@ test('validateManifest enforces @yumeshelf/addons schema parity on previously un
     }),
     'zero-caps.json'
   );
+
+  // valid visibleWhen (equals + oneOf) and optionLabels preserved on configSchema and actions[0].inputSchema
+  const condErrors = [];
+  const condResult = validateManifest(
+    makeStrategyFreeManifest({
+      id: 'valid-conditional',
+      variants: [validVariant],
+      configSchema: [
+        {
+          key: 'mode',
+          type: 'select',
+          label: 'Mode',
+          options: ['a', 'b', 'c'],
+          optionLabels: { a: 'Alpha', b: 'Beta' },
+          default: 'a',
+        },
+        {
+          key: 'eqField',
+          type: 'string',
+          label: 'Eq',
+          visibleWhen: { field: 'mode', equals: 'a' },
+        },
+        {
+          key: 'oneOfField',
+          type: 'string',
+          label: 'OneOf',
+          visibleWhen: { field: 'mode', oneOf: ['b', 'c'] },
+        },
+      ],
+      actions: [
+        {
+          id: 'run',
+          label: 'Run',
+          runtime: 'node',
+          argsTemplate: [],
+          inputSchema: [
+            {
+              key: 'provider',
+              type: 'select',
+              label: 'Provider',
+              options: ['gtx', 'ollama'],
+              optionLabels: { ollama: 'Ollama (Local LLM)' },
+              default: 'gtx',
+            },
+            {
+              key: 'host',
+              type: 'string',
+              label: 'Host',
+              visibleWhen: { field: 'provider', equals: 'ollama' },
+            },
+            {
+              key: 'note',
+              type: 'string',
+              label: 'Note',
+              visibleWhen: { field: 'provider', oneOf: ['gtx', 'ollama'] },
+            },
+          ],
+        },
+      ],
+    }),
+    'valid-conditional.json',
+    condErrors
+  );
+  assert.deepEqual(condErrors, []);
+
+  // invalid visibleWhen / optionLabels / FORBIDDEN_KEYS parity rejections
+  const badConditionalCases = [
+    [
+      'unknown visibleWhen.field',
+      { configSchema: [{ key: 'x', type: 'string', label: 'X', visibleWhen: { field: 'missing', equals: 'a' } }] },
+    ],
+    [
+      'self-reference',
+      { configSchema: [{ key: 'x', type: 'string', label: 'X', visibleWhen: { field: 'x', equals: 'a' } }] },
+    ],
+    [
+      'dependency cycle',
+      {
+        configSchema: [
+          { key: 'a', type: 'string', label: 'A', visibleWhen: { field: 'b', equals: '1' } },
+          { key: 'b', type: 'string', label: 'B', visibleWhen: { field: 'a', equals: '1' } },
+        ],
+      },
+    ],
+    [
+      'both equals and oneOf',
+      {
+        configSchema: [
+          { key: 'p', type: 'string', label: 'P' },
+          { key: 'x', type: 'string', label: 'X', visibleWhen: { field: 'p', equals: 'a', oneOf: ['a'] } },
+        ],
+      },
+    ],
+    [
+      'neither equals nor oneOf',
+      {
+        configSchema: [
+          { key: 'p', type: 'string', label: 'P' },
+          { key: 'x', type: 'string', label: 'X', visibleWhen: { field: 'p' } },
+        ],
+      },
+    ],
+    [
+      'empty oneOf',
+      {
+        configSchema: [
+          { key: 'p', type: 'string', label: 'P' },
+          { key: 'x', type: 'string', label: 'X', visibleWhen: { field: 'p', oneOf: [] } },
+        ],
+      },
+    ],
+    [
+      'forbidden __proto__ key',
+      { configSchema: [{ key: 'x', type: 'string', label: 'X', visibleWhen: { field: '__proto__', equals: 'a' } }] },
+    ],
+    [
+      'forbidden constructor key',
+      { configSchema: [{ key: 'x', type: 'string', label: 'X', visibleWhen: { field: 'constructor', equals: 'a' } }] },
+    ],
+    [
+      'forbidden prototype key',
+      { configSchema: [{ key: 'x', type: 'string', label: 'X', visibleWhen: { field: 'prototype', equals: 'a' } }] },
+    ],
+    [
+      'empty optionLabels value',
+      { configSchema: [{ key: 'p', type: 'select', label: 'P', options: ['a'], optionLabels: { a: '' } }] },
+    ],
+    [
+      'whitespace optionLabels value',
+      { configSchema: [{ key: 'p', type: 'select', label: 'P', options: ['a'], optionLabels: { a: '   ' } }] },
+    ],
+    [
+      'null byte optionLabels value',
+      { configSchema: [{ key: 'p', type: 'select', label: 'P', options: ['a'], optionLabels: { a: 'a\0b' } }] },
+    ],
+    [
+      'optionLabels key missing from static options',
+      { configSchema: [{ key: 'p', type: 'select', label: 'P', options: ['a'], optionLabels: { missing: 'M' } }] },
+    ],
+  ];
+
+  for (const [label, patch] of badConditionalCases) {
+    assertValidateManifestFails(
+      makeStrategyFreeManifest({
+        id: 'bad-cond',
+        variants: [validVariant],
+        ...patch,
+      }),
+      `bad-cond-${label}.json`
+    );
+  }
 });
 
 test('all existing manifests in addons/ pass build-registry.mjs --check', () => {
